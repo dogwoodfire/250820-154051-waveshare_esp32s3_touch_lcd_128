@@ -500,7 +500,7 @@
 
 #define LV_USE_IMGBTN     0
 
-#define LV_USE_KEYBOARD   0
+#define LV_USE_KEYBOARD   1
 
 #define LV_USE_LED        1
 
@@ -516,7 +516,7 @@
 
 #define LV_USE_SPINNER    1
 
-#define LV_USE_TABVIEW    0
+#define LV_USE_TABVIEW    1
 
 #define LV_USE_TILEVIEW   0
 

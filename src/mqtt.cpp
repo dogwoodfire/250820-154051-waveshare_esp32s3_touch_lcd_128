@@ -103,6 +103,18 @@ const StageMapEntry CURRENT_STAGE_IDS[] = {
   { 255, "Print job finished" }
 };
 
+// --- Helper: are MQTT settings usable? --------------------------------------
+static bool has_valid_mqtt_config() {
+  auto trim = [](const String &s){ String t = s; t.trim(); return t; };
+  const String ip     = trim(MQTT_SERVER_IP);
+  const String pass   = trim(MQTT_SERVER_PASS);
+  const String serial = trim(MQTT_SERVER_SERIAL);
+
+  if (ip.isEmpty()     || ip == "0.0.0.0")              return false;
+  if (pass.isEmpty()   || pass == "00000000")           return false;
+  if (serial.isEmpty() || serial == "000000000000000")  return false;
+  return true;
+}
 
 //--------- Functions ---------------------
 //display printpoop swing animation during idle stage longer than 1 min and stop when entering another stage
@@ -398,7 +410,7 @@ static void update_print_status(JsonDocument& incomingJson, uint8_t page) {
     String text = "";
     uint32_t tempColour = temperatureToColor(printerStatus.nozzle_temper);
     //border color
-    lv_obj_set_style_border_color(ui_screen_status, lv_color_hex(tempColour), LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_border_color(uic_status_Panel_status_ring, lv_color_hex(tempColour), LV_PART_MAIN | LV_STATE_DEFAULT);
     // Page 0  printpoop page
     lv_bar_set_value(ui_status_bar_mcpercent2, printerStatus.mc_percent, LV_ANIM_ON);
     // Page 1  temperature
@@ -647,6 +659,10 @@ void nonBlockDelaySec(const unsigned timer) {
 
 // initialize mqtt
 void mqtt_init() {
+  if (!has_valid_mqtt_config()) {
+    // Skip MQTT init until user provides real settings
+    return;
+  }
   printpoop_wiFiClientSecure.flush();
   printpoop_wiFiClientSecure.stop();
   printpoop_wiFiClientSecure.setInsecure();
@@ -706,10 +722,30 @@ static boolean reconnect() {
   return mqttClient.connected();
 }
 
+// Gracefully stop WiFiManager's config portal and turn off the AP
+void wifi_stop_portal() {
+  if (wm.getConfigPortalActive()) {
+    wm.stopConfigPortal();              // stop web server + DNS server
+  }
+  delay(50);
+  WiFi.softAPdisconnect(true);          // drop AP clients and stop AP
+  WiFi.enableAP(false);                 // make sure AP stays off
+  WiFi.mode(WIFI_STA);                  // back to station-only
+  wm_configmode = false;                // allow MQTT to resume trying
+  Serial.println("[WiFiManager] Config portal closed; AP off, back to STA");
+}
 
 // handle mqtt
 void mqtt_handler() {
   if (!wm_configmode) {
+      // If MQTT settings are not configured yet, do not attempt to connect
+    if (!has_valid_mqtt_config()) {
+        lv_label_set_text(ui_status_label_printstage, "Click SETUP to configure printer");
+        lv_obj_clear_flag(ui_status_button_networksetup, LV_OBJ_FLAG_HIDDEN);
+        // stop any ongoing blink that might distract
+        lv_anim_del(NULL, (lv_anim_exec_xcb_t)_ui_anim_callback_set_opacity);
+        return;
+      }
     if (!mqttClient.connected() && wifiConnected) {  //mqtt not connect
 
       //show connecting to printer status
@@ -734,7 +770,7 @@ void mqtt_handler() {
         Serial.println(disconnect_state);
         lv_anim_del(NULL, (lv_anim_exec_xcb_t)_ui_anim_callback_set_x);  //stop swaying
       }
-      nonBlockDelaySec(15);  //give time to click SETUP button
+      nonBlockDelaySec(2);  //give time to click SETUP button
 
     } else {              // mqtt still connected
       mqttClient.loop();  // handle mqtt event

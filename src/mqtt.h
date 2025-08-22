@@ -138,6 +138,7 @@ void manager_init_reset(bool test);
 void saveParamsCallback();
 void onEnterConfigMode(WiFiManager* wm);
 void wifimanager_init_reset(bool test);
+void wifi_stop_portal();
 
 
 

@@ -43,6 +43,7 @@ void openSetupPortal(lv_event_t* e) {
 
 void closeSetupScreen(lv_event_t* e) {
   wm_configmode = false;  //let mqtt try connection
+  wifi_stop_portal();   // <- actually stop portal + AP
   clickSound();
 }
 
