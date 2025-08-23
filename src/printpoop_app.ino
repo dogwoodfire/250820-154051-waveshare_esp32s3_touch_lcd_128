@@ -74,7 +74,12 @@ const char* compile_date = __DATE__ " " __TIME__;
 #include "lv_conf.h"              // Include your custom configuration FIRST before lvgl.h
 #include "lvgl.h"
 #include <TFT_eSPI.h>
+
 #include "ui.h"
+
+// Forward-declare page switch handlers from ui_events.cpp
+void switch_previous_page(lv_event_t* e);
+void switch_next_page(lv_event_t* e);
 
 #include <Wire.h>
 #include "CST816S.h"   // Touch controller used on Waveshare 1.28" round LCD
@@ -306,6 +311,29 @@ static void setup_screen_click_fallback_cb(lv_event_t* e) {
     // We can also try to send a KEY RIGHT if a group existed; for now we just log.
   }
 }
+
+// Recursively add navigation handlers and gesture bubbling to all descendants of a root
+static void add_nav_handlers_deep(lv_obj_t* root) {
+  if (!root) return;
+  uint32_t cnt = lv_obj_get_child_cnt(root);
+  for (uint32_t i = 0; i < cnt; ++i) {
+    lv_obj_t* c = lv_obj_get_child(root, i);
+    if (!c) continue;
+    // Ensure gestures bubble up from every container
+    lv_obj_add_flag(c, LV_OBJ_FLAG_GESTURE_BUBBLE);
+    // Make sure our navigator sees motion and release on any child
+    lv_obj_add_event_cb(c, nav_to_setup_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(c, nav_to_setup_cb, LV_EVENT_PRESSING, NULL);
+    lv_obj_add_event_cb(c, nav_to_setup_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(c, nav_to_setup_cb, LV_EVENT_PRESS_LOST, NULL);
+    lv_obj_add_event_cb(c, nav_to_setup_cb, LV_EVENT_GESTURE, NULL);
+    // Debug logger so we can see which widget actually got the events
+    lv_obj_add_event_cb(c, lv_debug_event_cb, LV_EVENT_ALL, NULL);
+    // Recurse into grandchildren
+    add_nav_handlers_deep(c);
+  }
+}
+
 // Fallback navigation: go to Setup on button click or down-swipe
 // Helper: check if obj is a descendant (or self) of ancestor
 
@@ -326,11 +354,12 @@ static bool point_in_obj(lv_obj_t* obj, lv_coord_t x, lv_coord_t y) {
 }
 
 static void nav_to_setup_cb(lv_event_t* e) {
-  // Track press/release points robustly across events
+  // Track press/release points and also the full motion envelope during a touch
   static lv_point_t s_press_pt = {0,0};
   static lv_point_t s_release_pt = {0,0};
   static uint32_t   s_press_ms = 0;
   static bool       s_have_press = false;
+  static int16_t    s_min_x = 0, s_max_x = 0, s_min_y = 0, s_max_y = 0; // motion envelope per gesture
 
   lv_event_code_t code = lv_event_get_code(e);
   lv_obj_t* target = lv_event_get_target(e);
@@ -339,32 +368,90 @@ static void nav_to_setup_cb(lv_event_t* e) {
     lv_indev_t* indev = lv_indev_get_act();
     if (indev) {
       lv_indev_get_point(indev, &s_press_pt);
+      s_release_pt = s_press_pt;
       s_press_ms = millis();
       s_have_press = true;
+      s_min_x = s_max_x = s_press_pt.x;
+      s_min_y = s_max_y = s_press_pt.y;
       Serial.printf("[NAV] PRESSED at (%d,%d) target=%p\n", (int)s_press_pt.x, (int)s_press_pt.y, (void*)target);
     }
     return;
   }
 
-  if (code == LV_EVENT_RELEASED) {
+  if (code == LV_EVENT_PRESSING) {
+    if (!s_have_press) return;
     lv_indev_t* indev = lv_indev_get_act();
-    if (indev) lv_indev_get_point(indev, &s_release_pt);
-    Serial.printf("[NAV] RELEASED at (%d,%d) target=%p\n", (int)s_release_pt.x, (int)s_release_pt.y, (void*)target);
+    if (indev) {
+      lv_point_t p; lv_indev_get_point(indev, &p);
+      if (p.x < s_min_x) s_min_x = p.x; if (p.x > s_max_x) s_max_x = p.x;
+      if (p.y < s_min_y) s_min_y = p.y; if (p.y > s_max_y) s_max_y = p.y;
+    }
+    return;
   }
 
-  // Helper: check if a point is inside the status button's absolute rect
-  auto clicked_status_button = [&](const lv_point_t& p)->bool {
-    if (!ui_status_button_networksetup) return false;
-    lv_area_t br; lv_obj_get_coords(ui_status_button_networksetup, &br); // absolute coords
-    bool inside = (p.x >= br.x1 && p.x <= br.x2 && p.y >= br.y1 && p.y <= br.y2);
-    Serial.printf("[NAV] BtnRect=[%d,%d]-[%d,%d] test=(%d,%d) -> %s\n",
-                  br.x1, br.y1, br.x2, br.y2, (int)p.x, (int)p.y, inside?"inside":"outside");
-    return inside;
-  };
+  if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+    lv_indev_t* indev = lv_indev_get_act();
+    if (indev) lv_indev_get_point(indev, &s_release_pt);
+    Serial.printf(code == LV_EVENT_PRESS_LOST ?
+                  "[NAV] PRESS_LOST at (%d,%d) target=%p\n" :
+                  "[NAV] RELEASED at (%d,%d) target=%p\n",
+                  (int)s_release_pt.x, (int)s_release_pt.y, (void*)target);
+  }
+
+  // --- SWIPE-FIRST: decide using the *total* motion envelope, not just release-press vector ---
+  if ((code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) && s_have_press) {
+    int dx_total = (int)s_max_x - (int)s_min_x;
+    int dy_total = (int)s_max_y - (int)s_min_y;
+    int dy_signed = (int)s_release_pt.y - (int)s_press_pt.y;
+    uint32_t dt = millis() - s_press_ms;
+
+    bool on_status = false; 
+    for (lv_obj_t* cur = target; cur; cur = lv_obj_get_parent(cur)) { 
+      if (cur == ui_screen_status) { on_status = true; break; } 
+    }
+    Serial.printf("[NAV] Swipe envelope dx=%d dy=%d dy_signed=%d dt=%lu on_status=%d\n", dx_total, dy_total, dy_signed, (unsigned long)dt, (int)on_status);
+
+    const int THRESH_TOTAL = 16;     // lower required overall vertical travel
+    const int DOMINANCE    = 2;      // vertical >= 2x horizontal
+    const uint32_t MAX_DT  = 1100;   // allow a slightly longer gesture
+
+    if (on_status && dy_total >= THRESH_TOTAL && dy_total >= DOMINANCE * dx_total && dy_signed > 0 && dt <= MAX_DT) {
+      Serial.println("[NAV] Swipe-down -> Setup (envelope)");
+      _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_MOVE_BOTTOM, 250, 0, NULL);
+      s_have_press = false;
+      return;
+    }
+
+    // Horizontal swipe on Status: change pages (left = next, right = previous)
+    const int H_THRESH_TOTAL = 16;     // overall horizontal travel threshold
+    const int H_DOMINANCE    = 2;      // horizontal must dominate vertical
+    const uint32_t H_MAX_DT  = 1100;   // same timing window
+    int dx_signed = (int)s_release_pt.x - (int)s_press_pt.x;
+    if (on_status && dx_total >= H_THRESH_TOTAL && dx_total >= H_DOMINANCE * dy_total && dt <= H_MAX_DT) {
+      if (dx_signed < 0) {
+        Serial.println("[NAV] Swipe-left -> switch_next_page()");
+        switch_next_page(e);
+      } else if (dx_signed > 0) {
+        Serial.println("[NAV] Swipe-right -> switch_previous_page()");
+        switch_previous_page(e);
+      }
+      s_have_press = false;
+      return;
+    }
+    // Not a swipe; fall through to click handling below
+  }
 
   // Prefer explicit hit on the Network Setup button by rectangle test on CLICK/RELEASE
   if (code == LV_EVENT_CLICKED || code == LV_EVENT_SHORT_CLICKED || code == LV_EVENT_RELEASED) {
-    // Test both press and release points (sometimes LVGL's indev point changes by CLICK time)
+    auto clicked_status_button = [&](const lv_point_t& p)->bool {
+      if (!ui_status_button_networksetup) return false;
+      lv_area_t br; lv_obj_get_coords(ui_status_button_networksetup, &br);
+      bool inside = (p.x >= br.x1 && p.x <= br.x2 && p.y >= br.y1 && p.y <= br.y2);
+      Serial.printf("[NAV] BtnRect=[%d,%d]-[%d,%d] test=(%d,%d) -> %s\n",
+                    br.x1, br.y1, br.x2, br.y2, (int)p.x, (int)p.y, inside?"inside":"outside");
+      return inside;
+    };
+
     if (s_have_press && clicked_status_button(s_press_pt)) {
       Serial.println("[NAV] Direct hit (by PRESS point) -> Setup");
       _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_FADE_ON, 250, 0, NULL);
@@ -377,7 +464,6 @@ static void nav_to_setup_cb(lv_event_t* e) {
       s_have_press = false;
       return;
     }
-    // Also allow if the event target is the button or its descendants
     if (is_descendant_of(target, ui_status_button_networksetup)) {
       Serial.println("[NAV] Status button (or child) clicked -> Setup");
       _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_FADE_ON, 250, 0, NULL);
@@ -388,9 +474,10 @@ static void nav_to_setup_cb(lv_event_t* e) {
 
   // Native LVGL gesture: only from the status screen
   if (code == LV_EVENT_GESTURE) {
-    // ensure event originated on the status screen tree
-    lv_obj_t* cur = target; bool on_status = false;
-    while (cur) { if (cur == ui_screen_status) { on_status = true; break; } cur = lv_obj_get_parent(cur); }
+    bool on_status = false; 
+    for (lv_obj_t* cur = target; cur; cur = lv_obj_get_parent(cur)) { 
+      if (cur == ui_screen_status) { on_status = true; break; } 
+    }
     if (!on_status) return;
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_get_act());
     Serial.print("[NAV] LVGL gesture dir="); Serial.println((int)dir);
@@ -399,28 +486,17 @@ static void nav_to_setup_cb(lv_event_t* e) {
       _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_MOVE_BOTTOM, 250, 0, NULL);
       s_have_press = false;
       return;
-    }
-  }
-
-  // Manual swipe fallback: on RELEASED, compute delta from stored PRESS
-  if (code == LV_EVENT_RELEASED && s_have_press) {
-    int dx = (int)s_release_pt.x - (int)s_press_pt.x;
-    int dy = (int)s_release_pt.y - (int)s_press_pt.y;
-    uint32_t dt = millis() - s_press_ms;
-    const int THRESH_PX = 40;
-    const int MAX_SLOPE = 2;
-    // ensure event originated on the status screen tree
-    lv_obj_t* cur = target; bool on_status = false;
-    while (cur) { if (cur == ui_screen_status) { on_status = true; break; } cur = lv_obj_get_parent(cur); }
-    Serial.printf("[NAV] Swipe check dx=%d dy=%d dt=%lu on_status=%d\n", dx, dy, (unsigned long)dt, (int)on_status);
-    if (on_status && abs(dy) >= THRESH_PX && abs(dy) >= MAX_SLOPE * abs(dx) && dy > 0) {
-      Serial.println("[NAV] Manual swipe-down -> Setup");
-      _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_MOVE_BOTTOM, 250, 0, NULL);
+    } else if (dir == LV_DIR_LEFT) {
+      Serial.println("[NAV] Swipe-left (LVGL) -> switch_next_page()");
+      switch_next_page(e);
+      s_have_press = false;
+      return;
+    } else if (dir == LV_DIR_RIGHT) {
+      Serial.println("[NAV] Swipe-right (LVGL) -> switch_previous_page()");
+      switch_previous_page(e);
       s_have_press = false;
       return;
     }
-    // clear press after processing
-    s_have_press = false;
   }
 }
 
@@ -682,6 +758,18 @@ void setup() {
 
   ui_init();
 
+  // --- Ensure gestures bubble from first-level children of the status screen ---
+  if (ui_screen_status) {
+    uint32_t n = lv_obj_get_child_cnt(ui_screen_status);
+    for (uint32_t i = 0; i < n; ++i) {
+      lv_obj_t* c = lv_obj_get_child(ui_screen_status, i);
+      // Let gestures bubble through these containers
+      lv_obj_add_flag(c, LV_OBJ_FLAG_GESTURE_BUBBLE);
+      // Also listen for gestures directly on these children
+      lv_obj_add_event_cb(c, nav_to_setup_cb, LV_EVENT_GESTURE, NULL);
+    }
+  }
+
   if (ui_screen_status) {
     lv_obj_add_flag(ui_screen_status, LV_OBJ_FLAG_GESTURE_BUBBLE);
   }
@@ -774,11 +862,20 @@ void setup() {
     Serial.println("[Bind] nav: networksetup button -> nav_to_setup_cb (press/release/click)");
   }
   if (ui_screen_status) {
-    // Full-screen press/release to support manual swipe detection; and LVGL gesture if enabled
+    // Full-screen press/release to support manual swipe detection; handle PRESS_LOST;
+    // track PRESSING to build a motion envelope; and LVGL gesture if enabled.
     lv_obj_add_event_cb(ui_screen_status, nav_to_setup_cb, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(ui_screen_status, nav_to_setup_cb, LV_EVENT_PRESSING, NULL);
     lv_obj_add_event_cb(ui_screen_status, nav_to_setup_cb, LV_EVENT_RELEASED, NULL);
+    lv_obj_add_event_cb(ui_screen_status, nav_to_setup_cb, LV_EVENT_PRESS_LOST, NULL);
     lv_obj_add_event_cb(ui_screen_status, nav_to_setup_cb, LV_EVENT_GESTURE, NULL);
-    Serial.println("[Bind] nav: status screen -> nav_to_setup_cb (press/release/gesture)");
+    Serial.println("[Bind] nav: status screen -> nav_to_setup_cb (pressed/pressing/released/press_lost/gesture)");
+  }
+
+  // Also bind handlers deeply on all descendants so overlays/containers can't block swipe detection
+  if (ui_screen_status) {
+    Serial.println("[Bind] deep: binding nav+logger to all status descendants");
+    add_nav_handlers_deep(ui_screen_status);
   }
 
 #if TOUCH_DEBUG

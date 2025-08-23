@@ -740,7 +740,7 @@ void mqtt_handler() {
   if (!wm_configmode) {
       // If MQTT settings are not configured yet, do not attempt to connect
     if (!has_valid_mqtt_config()) {
-        lv_label_set_text(ui_status_label_printstage, "Click SETUP to configure printer");
+        lv_label_set_text(ui_status_label_printstage, "Swipe DOWN to configure printer");
         lv_obj_clear_flag(ui_status_button_networksetup, LV_OBJ_FLAG_HIDDEN);
         // stop any ongoing blink that might distract
         lv_anim_del(NULL, (lv_anim_exec_xcb_t)_ui_anim_callback_set_opacity);

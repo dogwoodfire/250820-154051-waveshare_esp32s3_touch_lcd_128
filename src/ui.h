@@ -47,14 +47,14 @@ LV_IMG_DECLARE( ui_img_cap_png);   // assets/cap.png
 LV_IMG_DECLARE( ui_img_cat1_png);   // assets/cat1.png
 LV_IMG_DECLARE( ui_img_ap_qr_png);   // assets/ap_qr.png
 LV_IMG_DECLARE( ui_img_ipaddress_png);   // assets/ipaddress.png
-LV_IMG_DECLARE( ui_img_printer_png);   // assets/printer.png
-LV_IMG_DECLARE( ui_img_ams_png);   // assets/ams.png
 LV_IMG_DECLARE( ui_img_swing_png);   // assets/swing.png
 LV_IMG_DECLARE( ui_img_stage_1_png);   // assets/stage_1.png
 LV_IMG_DECLARE( ui_img_print_status_png);   // assets/print_status.png
 LV_IMG_DECLARE( ui_img_print_head_png);   // assets/print_head.png
 LV_IMG_DECLARE( ui_img_empty_png);   // assets/empty.png
 LV_IMG_DECLARE( ui_img_ams_box_png);   // assets/ams_box.png
+LV_IMG_DECLARE( ui_img_printer_png);   // assets/printer.png
+LV_IMG_DECLARE( ui_img_ams_png);   // assets/ams.png
 LV_IMG_DECLARE( ui_img_cat2_png);   // assets/cat2.png
 LV_IMG_DECLARE( ui_img_cat3_png);   // assets/cat3.png
 LV_IMG_DECLARE( ui_img_front_cover_copy_png);   // assets/front_cover copy.png

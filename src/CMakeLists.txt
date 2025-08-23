@@ -10,14 +10,14 @@ SET(SOURCES ui_screen_intro.c
     ui_img_cat1_png.c
     ui_img_ap_qr_png.c
     ui_img_ipaddress_png.c
-    ui_img_printer_png.c
-    ui_img_ams_png.c
     ui_img_swing_png.c
     ui_img_stage_1_png.c
     ui_img_print_status_png.c
     ui_img_print_head_png.c
     ui_img_empty_png.c
     ui_img_ams_box_png.c
+    ui_img_printer_png.c
+    ui_img_ams_png.c
     ui_img_cat2_png.c
     ui_img_cat3_png.c
     ui_img_front_cover_copy_png.c

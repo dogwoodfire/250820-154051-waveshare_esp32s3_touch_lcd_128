@@ -15,15 +15,12 @@ extern void ui_screen_status_screen_init(void);
 extern void ui_screen_status_screen_destroy(void);
 extern void ui_event_screen_status( lv_event_t * e);
 extern lv_obj_t *ui_screen_status;
-extern lv_obj_t *ui_status_label_wifisymbol;
-extern lv_obj_t *ui_status_image_printer;
-extern lv_obj_t *ui_status_image_ams;
 extern void ui_event_status_panel_page0( lv_event_t * e);
 extern lv_obj_t *ui_status_panel_page0;
 extern lv_obj_t *ui_status_image_swing;
-extern lv_obj_t *ui_status_bar_mcpercent2;
 extern lv_obj_t *ui_status_image_ppimage;
 extern lv_obj_t *ui_status_label_ppmessage;
+extern lv_obj_t *ui_status_bar_mcpercent2;
 extern lv_obj_t *ui_status_panel_page1;
 extern lv_obj_t *ui_status_image_printbase;
 extern lv_obj_t *ui_status_image_printhead;
@@ -59,6 +56,9 @@ extern void ui_event_status_button_networksetup( lv_event_t * e);
 extern lv_obj_t *ui_status_button_networksetup;
 extern lv_obj_t *ui_status_label_label1;
 extern lv_obj_t *ui_status_panel_status_ring;
+extern lv_obj_t *ui_status_label_wifisymbol;
+extern lv_obj_t *ui_status_image_printer;
+extern lv_obj_t *ui_status_image_ams;
 // CUSTOM VARIABLES
 extern lv_obj_t *uic_status_Panel_status_ring;
 
