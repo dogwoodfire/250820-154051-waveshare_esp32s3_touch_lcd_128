@@ -104,6 +104,25 @@ const StageMapEntry CURRENT_STAGE_IDS[] = {
 };
 
 // --- Helper: are MQTT settings usable? --------------------------------------
+// Ensure globals are populated from NVS at least once
+static void ensure_config_loaded() {
+  if (MQTT_SERVER_IP.length() == 0 ||
+      MQTT_SERVER_PASS.length() == 0 ||
+      MQTT_SERVER_SERIAL.length() == 0) {
+    Preferences p;               // local Preferences to avoid racing the global
+    p.begin("config", true);     // read-only
+    MQTT_SERVER_IP     = p.getString("printer_ip",    "0.0.0.0");
+    MQTT_SERVER_PASS   = p.getString("printer_pass",  "00000000");
+    MQTT_SERVER_SERIAL = p.getString("printer_serial","000000000000000");
+    TZoffset           = p.getString("timezone",      "0");
+    p.end();
+    Serial.printf("[CFG] Reloaded NVS -> ip=%s pass=%s serial=%s tz=%s\n",
+                  MQTT_SERVER_IP.c_str(),
+                  MQTT_SERVER_PASS.c_str(),
+                  MQTT_SERVER_SERIAL.c_str(),
+                  TZoffset.c_str());
+  }
+}
 static bool has_valid_mqtt_config() {
   auto trim = [](const String &s){ String t = s; t.trim(); return t; };
   const String ip     = trim(MQTT_SERVER_IP);
@@ -586,11 +605,11 @@ static void update_print_status(JsonDocument& incomingJson, uint8_t page) {
       }            // End of forEach amsUnit
       //AMS icon
       if (!ams_flag && printerStatus.ams_exist_bits == 1) {  // show
-        lv_obj_clear_flag(ui_status_image_ams, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_clear_flag(ui_status_label_ams_label, LV_OBJ_FLAG_HIDDEN);
         ams_flag = true;
       }
       if (ams_flag && printerStatus.ams_exist_bits == 0) {  // hide
-        lv_obj_add_flag(ui_status_image_ams, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(ui_status_label_ams_label, LV_OBJ_FLAG_HIDDEN);
         ams_flag = false;
       }
     }  //if ams
@@ -737,28 +756,43 @@ void wifi_stop_portal() {
 
 // handle mqtt
 void mqtt_handler() {
+  ensure_config_loaded();
   if (!wm_configmode) {
       // If MQTT settings are not configured yet, do not attempt to connect
     if (!has_valid_mqtt_config()) {
-        lv_label_set_text(ui_status_label_printstage, "Swipe DOWN to configure printer");
+        lv_label_set_text(ui_status_label_printstage, "Tap SETUP to configure printer");
         lv_obj_clear_flag(ui_status_button_networksetup, LV_OBJ_FLAG_HIDDEN);
         // stop any ongoing blink that might distract
         lv_anim_del(NULL, (lv_anim_exec_xcb_t)_ui_anim_callback_set_opacity);
         return;
       }
+    else {
+        // We have a usable config; make sure the Setup button is hidden on the status screen
+        if (ui_status_button_networksetup) {
+          lv_obj_add_flag(ui_status_button_networksetup, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
     if (!mqttClient.connected() && wifiConnected) {  //mqtt not connect
 
+      {
+        // one-time debug snapshot before attempting reconnect
+        String _ip = MQTT_SERVER_IP; _ip.trim();
+        String _pw = MQTT_SERVER_PASS; _pw.trim();
+        String _sn = MQTT_SERVER_SERIAL; _sn.trim();
+        Serial.printf("[CFG] valid=%d ip='%s' pass_len=%d serial_len=%d\n",
+                      has_valid_mqtt_config(), _ip.c_str(), _pw.length(), _sn.length());
+      }
       //show connecting to printer status
       Serial.print("Connecting to Printer: ");
       lv_label_set_text(ui_status_label_printstage, "Connecting to Printer...");
-      slowblink_Animation(ui_status_image_printer, 0);
+      slowblink_Animation(ui_status_label_printer_label, 0);
       nonBlockDelaySec(1);
 
       // Attempt to reconnect
       if (reconnect()) {  // connected
         beepbeep();
         lv_anim_del(NULL, (lv_anim_exec_xcb_t)_ui_anim_callback_set_opacity);
-        lv_obj_set_style_opa(ui_status_image_printer, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
+        lv_obj_set_style_opa(ui_status_label_printer_label, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
         lv_obj_clear_flag(ui_status_button_networksetup, LV_OBJ_FLAG_HIDDEN);
         lv_label_set_text(ui_status_label_printstage, "Gathering printer status...");
 
@@ -810,7 +844,7 @@ void mqttCallback(char* topic, byte* payload, unsigned int length) {
 // init wifi manager
 void wifimanager_init_reset(bool test) {
 
-  slowblink_Animation(ui_status_label_wifisymbol, 0);
+  slowblink_Animation(ui_status_label_wifi_label, 0);
   lv_label_set_text(ui_status_label_printstage, "Connecting to WiFi...");
   nonBlockDelaySec(1);
   pref.begin("config", false);  // open in read-write, creates if missing
@@ -847,19 +881,19 @@ void wifimanager_init_reset(bool test) {
   if (res) {
     Serial.println("✅ WiFi connected!");
     lv_anim_del(NULL, (lv_anim_exec_xcb_t)_ui_anim_callback_set_opacity);
-    lv_obj_set_style_opa(ui_status_label_wifisymbol, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_opa(ui_status_label_wifi_label, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_label_set_text(ui_status_label_printstage, "WiFi Connected");
     //check firmware update
     if (!firmware_checked && newFirmwareAvailable()) {
       lv_label_set_text(ui_status_label_printstage, "Update Available");
-      lv_label_set_text(ui_status_label_wifisymbol, LV_SYMBOL_REFRESH);
+      lv_label_set_text(ui_status_label_wifi_label, LV_SYMBOL_REFRESH);
       nonBlockDelaySec(1);
       player.play_nes(error, false, GAIN);  //warning sound
     }
 
   } else {
     Serial.println("❌ Failed to connect or timed out");
-    slowblink_Animation(ui_status_label_wifisymbol, 0);
+    slowblink_Animation(ui_status_label_wifi_label, 0);
     lv_label_set_text(ui_status_label_printstage, "Connecting to WiFi...");
   }
 }
@@ -870,7 +904,7 @@ void wifi_status() {
   if (WiFi.status() != WL_CONNECTED && wifiConnected) {  // wifi not connect
     wifiConnected = false;
     Serial.println("Connecting to WiFi...");
-    slowblink_Animation(ui_status_label_wifisymbol, 0);
+    slowblink_Animation(ui_status_label_wifi_label, 0);
     lv_label_set_text(ui_status_label_printstage, "Connecting to WiFi...");
   }
   //wifi connect from disconnected
@@ -880,7 +914,7 @@ void wifi_status() {
     Serial.print("WiFi connected: ");
     Serial.println(WiFi.localIP());
     lv_anim_del(NULL, (lv_anim_exec_xcb_t)_ui_anim_callback_set_opacity);
-    lv_obj_set_style_opa(ui_status_label_wifisymbol, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
+    lv_obj_set_style_opa(ui_status_label_wifi_label, LV_OPA_COVER, LV_PART_MAIN | LV_STATE_DEFAULT);
     lv_label_set_text(ui_status_label_printstage, "Connected to WiFi");
   }  // wifi connected
 }

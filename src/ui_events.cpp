@@ -10,7 +10,7 @@
 
 // App start here
 void wait5second(lv_event_t* e) {
-  lv_label_set_text(ui_status_label_wifisymbol, LV_SYMBOL_WIFI);
+  lv_label_set_text(ui_status_label_wifi_label, LV_SYMBOL_WIFI);
   lv_label_set_text(ui_intro_label_version, current_version.c_str());
   startMusicPlayback(start, 7);
   nonBlockDelaySec(5);
