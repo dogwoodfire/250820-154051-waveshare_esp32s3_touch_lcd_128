@@ -83,6 +83,15 @@ void switch_next_page(lv_event_t* e);
 
 #include <Wire.h>
 #include "CST816S.h"   // Touch controller used on Waveshare 1.28" round LCD
+#include <QMI8658.h>
+extern bool mpu_install;  // defined in accessory.cpp
+extern uint8_t g_qmi_addr; // from accessory.cpp
+
+
+
+#ifndef IMU_DEBUG_OVERLAY
+#define IMU_DEBUG_OVERLAY 0   // show IMU orientation instead of touch coords
+#endif
 
 //Pin configuration
 #define SELECTOR_PIN 0
@@ -131,7 +140,13 @@ void switch_next_page(lv_event_t* e);
 #endif
 
 #ifndef TOUCH_COORD_OVERLAY
-#define TOUCH_COORD_OVERLAY 1   // show on-screen coords + dot for diagnostics
+#define TOUCH_COORD_OVERLAY 0   // disabled; IMU overlay will be used instead
+#endif
+
+#if IMU_DEBUG_OVERLAY
+static lv_obj_t* s_imuLabel = nullptr;
+static uint32_t  s_lastImuUpdate = 0;
+static void imu_debug_overlay_tick();
 #endif
 
 #if TOUCH_COORD_OVERLAY
@@ -237,7 +252,7 @@ static void setup_header_click_cb(lv_event_t* e) {
   if (cnt <= 0) return;
   int idx = (int)((long)p.x * cnt / TFT_WIDTH);  // split header into equal widths
   if (idx < 0) idx = 0; if (idx >= cnt) idx = cnt - 1;
-  Serial.print("[TAB] header click -> idx="); Serial.println(idx);
+  // Serial.print("[TAB] header click -> idx="); Serial.println(idx);
   set_setup_tab(idx);
 }
 
@@ -253,8 +268,8 @@ static void setup_pages_gesture_cb(lv_event_t* e) {
   int cur = (w > 0) ? (int)((scroll_x + w/2)/w) : 0;
   if (dir == LV_DIR_LEFT)  cur++;
   if (dir == LV_DIR_RIGHT) cur--;
-  Serial.print("[TAB] gesture dir="); Serial.print((int)dir);
-  Serial.print(" -> new idx="); Serial.println(cur);
+  // Serial.print("[TAB] gesture dir="); Serial.print((int)dir);
+  // Serial.print(" -> new idx="); Serial.println(cur);
   set_setup_tab(cur);
 }
 
@@ -268,22 +283,26 @@ static void passthrough_hit_test_cb(lv_event_t* e) {
 static void lv_debug_event_cb(lv_event_t* e) {
   lv_event_code_t code = lv_event_get_code(e);
   // Only log interesting input events, avoid render/size spam
-  switch (code) {
-    case LV_EVENT_PRESSED:
-    case LV_EVENT_PRESSING:
-    case LV_EVENT_PRESS_LOST:
-    case LV_EVENT_SHORT_CLICKED:
-    case LV_EVENT_LONG_PRESSED:
-    case LV_EVENT_CLICKED:
-    case LV_EVENT_RELEASED:
-    case LV_EVENT_GESTURE: {
-      lv_obj_t* target = lv_event_get_target(e);
-      Serial.print("[LVGL] "); Serial.print(code_name(code));
-      Serial.print(" target="); Serial.println((uintptr_t)target, HEX);
-      break;
+  #if TOUCH_DEBUG
+    switch (code) {
+      case LV_EVENT_PRESSED:
+      case LV_EVENT_PRESSING:
+      case LV_EVENT_PRESS_LOST:
+      case LV_EVENT_SHORT_CLICKED:
+      case LV_EVENT_LONG_PRESSED:
+      case LV_EVENT_CLICKED:
+      case LV_EVENT_RELEASED:
+      case LV_EVENT_GESTURE: {
+        lv_obj_t* target = lv_event_get_target(e);
+        Serial.print("[LVGL] "); Serial.print(code_name(code));
+        Serial.print(" target="); Serial.println((uintptr_t)target, HEX);
+        break;
+      }
+      default: break;
     }
-    default: break;
-  }
+    #else
+      (void)e; // diagnostics disabled
+  #endif
 }
 
 // Fallback: allow tapping anywhere on the Setup screen to try to switch tabs if TabView is not hit
@@ -373,7 +392,7 @@ static void nav_to_setup_cb(lv_event_t* e) {
       s_have_press = true;
       s_min_x = s_max_x = s_press_pt.x;
       s_min_y = s_max_y = s_press_pt.y;
-      Serial.printf("[NAV] PRESSED at (%d,%d) target=%p\n", (int)s_press_pt.x, (int)s_press_pt.y, (void*)target);
+      //Serial.printf("[NAV] PRESSED at (%d,%d) target=%p\n", (int)s_press_pt.x, (int)s_press_pt.y, (void*)target);
     }
     return;
   }
@@ -392,10 +411,10 @@ static void nav_to_setup_cb(lv_event_t* e) {
   if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
     lv_indev_t* indev = lv_indev_get_act();
     if (indev) lv_indev_get_point(indev, &s_release_pt);
-    Serial.printf(code == LV_EVENT_PRESS_LOST ?
-                  "[NAV] PRESS_LOST at (%d,%d) target=%p\n" :
-                  "[NAV] RELEASED at (%d,%d) target=%p\n",
-                  (int)s_release_pt.x, (int)s_release_pt.y, (void*)target);
+    //Serial.printf(code == LV_EVENT_PRESS_LOST ?
+    //              "[NAV] PRESS_LOST at (%d,%d) target=%p\n" :
+    //              "[NAV] RELEASED at (%d,%d) target=%p\n",
+    //              (int)s_release_pt.x, (int)s_release_pt.y, (void*)target);
   }
 
   // --- SWIPE-FIRST: decide using the *total* motion envelope, not just release-press vector ---
@@ -409,14 +428,14 @@ static void nav_to_setup_cb(lv_event_t* e) {
     for (lv_obj_t* cur = target; cur; cur = lv_obj_get_parent(cur)) { 
       if (cur == ui_screen_status) { on_status = true; break; } 
     }
-    Serial.printf("[NAV] Swipe envelope dx=%d dy=%d dy_signed=%d dt=%lu on_status=%d\n", dx_total, dy_total, dy_signed, (unsigned long)dt, (int)on_status);
+    //Serial.printf("[NAV] Swipe envelope dx=%d dy=%d dy_signed=%d dt=%lu on_status=%d\n", dx_total, dy_total, dy_signed, (unsigned long)dt, (int)on_status);
 
     const int THRESH_TOTAL = 16;     // lower required overall vertical travel
     const int DOMINANCE    = 2;      // vertical >= 2x horizontal
     const uint32_t MAX_DT  = 1100;   // allow a slightly longer gesture
 
     if (on_status && dy_total >= THRESH_TOTAL && dy_total >= DOMINANCE * dx_total && dy_signed > 0 && dt <= MAX_DT) {
-      Serial.println("[NAV] Swipe-down -> Setup (envelope)");
+      //Serial.println("[NAV] Swipe-down -> Setup (envelope)");
       _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_MOVE_BOTTOM, 250, 0, NULL);
       s_have_press = false;
       return;
@@ -429,10 +448,10 @@ static void nav_to_setup_cb(lv_event_t* e) {
     int dx_signed = (int)s_release_pt.x - (int)s_press_pt.x;
     if (on_status && dx_total >= H_THRESH_TOTAL && dx_total >= H_DOMINANCE * dy_total && dt <= H_MAX_DT) {
       if (dx_signed < 0) {
-        Serial.println("[NAV] Swipe-left -> switch_next_page()");
+        //Serial.println("[NAV] Swipe-left -> switch_next_page()");
         switch_next_page(e);
       } else if (dx_signed > 0) {
-        Serial.println("[NAV] Swipe-right -> switch_previous_page()");
+        //Serial.println("[NAV] Swipe-right -> switch_previous_page()");
         switch_previous_page(e);
       }
       s_have_press = false;
@@ -447,25 +466,25 @@ static void nav_to_setup_cb(lv_event_t* e) {
       if (!ui_status_button_networksetup) return false;
       lv_area_t br; lv_obj_get_coords(ui_status_button_networksetup, &br);
       bool inside = (p.x >= br.x1 && p.x <= br.x2 && p.y >= br.y1 && p.y <= br.y2);
-      Serial.printf("[NAV] BtnRect=[%d,%d]-[%d,%d] test=(%d,%d) -> %s\n",
-                    br.x1, br.y1, br.x2, br.y2, (int)p.x, (int)p.y, inside?"inside":"outside");
+      //Serial.printf("[NAV] BtnRect=[%d,%d]-[%d,%d] test=(%d,%d) -> %s\n",
+      //              br.x1, br.y1, br.x2, br.y2, (int)p.x, (int)p.y, inside?"inside":"outside");
       return inside;
     };
 
     if (s_have_press && clicked_status_button(s_press_pt)) {
-      Serial.println("[NAV] Direct hit (by PRESS point) -> Setup");
+      // Serial.println("[NAV] Direct hit (by PRESS point) -> Setup");
       _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_FADE_ON, 250, 0, NULL);
       s_have_press = false;
       return;
     }
     if (clicked_status_button(s_release_pt)) {
-      Serial.println("[NAV] Direct hit (by RELEASE point) -> Setup");
+      // Serial.println("[NAV] Direct hit (by RELEASE point) -> Setup");
       _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_FADE_ON, 250, 0, NULL);
       s_have_press = false;
       return;
     }
     if (is_descendant_of(target, ui_status_button_networksetup)) {
-      Serial.println("[NAV] Status button (or child) clicked -> Setup");
+      // Serial.println("[NAV] Status button (or child) clicked -> Setup");
       _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_FADE_ON, 250, 0, NULL);
       s_have_press = false;
       return;
@@ -480,19 +499,19 @@ static void nav_to_setup_cb(lv_event_t* e) {
     }
     if (!on_status) return;
     lv_dir_t dir = lv_indev_get_gesture_dir(lv_indev_get_act());
-    Serial.print("[NAV] LVGL gesture dir="); Serial.println((int)dir);
+    // Serial.print("[NAV] LVGL gesture dir="); Serial.println((int)dir);
     if (dir == LV_DIR_BOTTOM) {
-      Serial.println("[NAV] Swipe-down (LVGL) -> Setup");
+      // Serial.println("[NAV] Swipe-down (LVGL) -> Setup");
       _ui_screen_change(&ui_screen_setup, LV_SCR_LOAD_ANIM_MOVE_BOTTOM, 250, 0, NULL);
       s_have_press = false;
       return;
     } else if (dir == LV_DIR_LEFT) {
-      Serial.println("[NAV] Swipe-left (LVGL) -> switch_next_page()");
+      // Serial.println("[NAV] Swipe-left (LVGL) -> switch_next_page()");
       switch_next_page(e);
       s_have_press = false;
       return;
     } else if (dir == LV_DIR_RIGHT) {
-      Serial.println("[NAV] Swipe-right (LVGL) -> switch_previous_page()");
+      // Serial.println("[NAV] Swipe-right (LVGL) -> switch_previous_page()");
       switch_previous_page(e);
       s_have_press = false;
       return;
@@ -577,7 +596,7 @@ void my_touchpad_read(lv_indev_drv_t *indev_driver, lv_indev_data_t *data) {
         if (raw_y < s_raw_min_y) s_raw_min_y = raw_y;
         if (raw_x > s_raw_max_x) s_raw_max_x = raw_x;
         if (raw_y > s_raw_max_y) s_raw_max_y = raw_y;
-
+        #if TOUCH_DEBUG
         if (!s_loggedThisPress) {
           Serial.print("[Touch] RAW x="); Serial.print(raw_x);
           Serial.print(" y="); Serial.print(raw_y);
@@ -587,6 +606,7 @@ void my_touchpad_read(lv_indev_drv_t *indev_driver, lv_indev_data_t *data) {
           Serial.print(" tft="); Serial.print(TFT_WIDTH); Serial.print("x"); Serial.println(TFT_HEIGHT);
           s_loggedThisPress = true;
         }
+        #endif
         // Ignore obvious bogus coordinates (some firmwares report 0,0 when noise)
         static uint16_t last_x = 0xFFFF, last_y = 0xFFFF;
         if (raw_x == 0 && raw_y == 0 && last_x == 0 && last_y == 0) {
@@ -685,6 +705,56 @@ void my_touchpad_read(lv_indev_drv_t *indev_driver, lv_indev_data_t *data) {
 }
 
 //------------------------------------------------------
+#if IMU_DEBUG_OVERLAY
+static void imu_debug_overlay_tick() {
+  // Update at ~10 Hz
+  if (millis() - s_lastImuUpdate < 100) return;
+  s_lastImuUpdate = millis();
+
+  if (!mpu_install) {
+    // If IMU not present, hide the overlay if it exists
+    if (s_imuLabel) lv_obj_add_flag(s_imuLabel, LV_OBJ_FLAG_HIDDEN);
+    return;
+  }
+
+  float a[3] = {0}, g[3] = {0};
+  QMI8658_read_xyz(a, g, nullptr);  // accel [g] and gyro [dps] depending on vendor lib
+
+  // Compute pitch/roll from accelerometer (simple tilt estimate in degrees)
+  const float rad2deg = 57.2957795f;
+  float ax = a[0], ay = a[1], az = a[2];
+  float roll  = atan2f(ay, az) * rad2deg;                    // rotation around X
+  float pitch = atan2f(-ax, sqrtf(ay*ay + az*az)) * rad2deg; // rotation around Y
+  // Yaw requires magnetometer or gyro integration; show instantaneous gyro Z instead
+  float yaw_dps = g[2];
+
+  if (!s_imuLabel) {
+    s_imuLabel = lv_label_create(lv_scr_act());
+    lv_obj_set_style_text_opa(s_imuLabel, LV_OPA_COVER, 0);
+    lv_obj_set_style_text_color(s_imuLabel, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_bg_opa(s_imuLabel, LV_OPA_60, 0);
+    lv_obj_set_style_bg_color(s_imuLabel, lv_color_hex(0x000000), 0);
+    lv_obj_set_style_pad_all(s_imuLabel, 4, 0);
+    lv_obj_set_style_radius(s_imuLabel, 4, 0);
+    // Do not intercept touches
+    lv_obj_add_flag(s_imuLabel, LV_OBJ_FLAG_ADV_HITTEST);
+    lv_obj_add_event_cb(s_imuLabel, passthrough_hit_test_cb, LV_EVENT_HIT_TEST, NULL);
+    // Place at center-left (similar to old touch overlay)
+    lv_obj_align(s_imuLabel, LV_ALIGN_LEFT_MID, 6, 0);
+  }
+
+  char buf[96];
+  // Show address and roll/pitch/yaw for field debug
+  snprintf(buf, sizeof(buf),
+           "IMU 0x%02X\nRoll: % .1f°\nPitch: % .1f°\nYaẇ: % .1f dps",
+           (unsigned)g_qmi_addr,
+           (double)roll, (double)pitch, (double)yaw_dps);
+  lv_label_set_text(s_imuLabel, buf);
+  lv_obj_align(s_imuLabel, LV_ALIGN_LEFT_MID, 6, 0);
+  lv_obj_clear_flag(s_imuLabel, LV_OBJ_FLAG_HIDDEN);
+}
+#endif
+
 void setup() {
   //init communication
   Serial.begin(115200);
@@ -705,7 +775,6 @@ void setup() {
   digitalWrite(LED_GREEN, HIGH);
   digitalWrite(LED_BLUE, HIGH);
 
-  mpu_init(I2C_SDA_PIN, I2C_SCL_PIN); // I2C bus shared with touch if applicable
 
   //init TFT
   Serial.println("Init TFT...");
@@ -715,7 +784,7 @@ void setup() {
   pinMode(TFT_BL, OUTPUT);
   digitalWrite(TFT_BL, HIGH);
 
-  Wire.begin(I2C_SDA_PIN, I2C_SCL_PIN);
+  mpu_init(I2C_SDA_PIN, I2C_SCL_PIN);
   pinMode(TOUCH_IRQ_PIN, INPUT_PULLUP); // many CST816S boards use active-low IRQ
   // Some libs require pins on begin; safe to pass explicitly
   // CST816S begin() takes only the interrupt mode; pins are set via constructor
@@ -782,30 +851,30 @@ void setup() {
   // Also add gesture bubble to the active screen so touches aren't eaten by a parent
   lv_obj_add_flag(lv_scr_act(), LV_OBJ_FLAG_GESTURE_BUBBLE);
 
-  Serial.printf("[UI] status_screen=%p valid=%d, net_btn=%p valid=%d, setup_screen=%p valid=%d\n",
-                ui_screen_status, (int)lv_obj_is_valid(ui_screen_status),
-                ui_status_button_networksetup, (int)lv_obj_is_valid(ui_status_button_networksetup),
-                ui_screen_setup, (int)lv_obj_is_valid(ui_screen_setup));
+  // Serial.printf("[UI] status_screen=%p valid=%d, net_btn=%p valid=%d, setup_screen=%p valid=%d\n",
+  //               ui_screen_status, (int)lv_obj_is_valid(ui_screen_status),
+  //               ui_status_button_networksetup, (int)lv_obj_is_valid(ui_status_button_networksetup),
+  //               ui_screen_setup, (int)lv_obj_is_valid(ui_screen_setup));
   if (ui_screen_status) {
-    debug_dump_screen_tree("Status screen tree", ui_screen_status);
+  //  debug_dump_screen_tree("Status screen tree", ui_screen_status);
   }
 
   // Attach verbose LVGL event logger to help diagnose whether events fire
-  if (ui_screen_status) {
-    lv_obj_add_event_cb(ui_screen_status, lv_debug_event_cb, LV_EVENT_ALL, NULL);
-  }
-  if (ui_status_button_networksetup) {
-    lv_obj_add_event_cb(ui_status_button_networksetup, lv_debug_event_cb, LV_EVENT_ALL, NULL);
-  }
-  Serial.println("[DBG] Event logger attached to status screen and networksetup button");
+  // if (ui_screen_status) {
+  //   lv_obj_add_event_cb(ui_screen_status, lv_debug_event_cb, LV_EVENT_ALL, NULL);
+  // }
+  // if (ui_status_button_networksetup) {
+  //   lv_obj_add_event_cb(ui_status_button_networksetup, lv_debug_event_cb, LV_EVENT_ALL, NULL);
+  // }
+  // Serial.println("[DBG] Event logger attached to status screen and networksetup button");
 
   // Log events on the Setup screen too and dump its object tree
-  if (ui_screen_setup) {
-    lv_obj_add_event_cb(ui_screen_setup, lv_debug_event_cb, LV_EVENT_ALL, NULL);
-    debug_dump_screen_tree("Setup screen tree", ui_screen_setup);
-  } else {
-    Serial.println("[DBG] ui_screen_setup is NULL");
-  }
+  // if (ui_screen_setup) {
+  //   lv_obj_add_event_cb(ui_screen_setup, lv_debug_event_cb, LV_EVENT_ALL, NULL);
+  //   debug_dump_screen_tree("Setup screen tree", ui_screen_setup);
+  // } else {
+  //   Serial.println("[DBG] ui_screen_setup is NULL");
+  // }
 
   // Discover Setup tab containers (header ~240x50, pages ~240x190)
   if (ui_screen_setup) {
@@ -830,26 +899,26 @@ void setup() {
     if (g_setup_header) {
       lv_obj_add_flag(g_setup_header, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_add_event_cb(g_setup_header, setup_header_click_cb, LV_EVENT_CLICKED, NULL);
-      Serial.println("[Bind] setup header CLICK -> set tab");
+      // Serial.println("[Bind] setup header CLICK -> set tab");
     }
     if (g_setup_pages) {
       lv_obj_add_event_cb(g_setup_pages, setup_pages_gesture_cb, LV_EVENT_GESTURE, NULL);
-      Serial.println("[Bind] setup pages GESTURE -> change tab");
+      // Serial.println("[Bind] setup pages GESTURE -> change tab");
     }
   }
 
   // Ensure critical event bindings exist (redundant if SQS already added them)
   if (ui_status_button_networksetup) {
     lv_obj_add_event_cb(ui_status_button_networksetup, ui_event_status_button_networksetup, LV_EVENT_ALL, NULL);
-    Serial.println("[Bind] ui_status_button_networksetup -> ui_event_status_button_networksetup");
+    // Serial.println("[Bind] ui_status_button_networksetup -> ui_event_status_button_networksetup");
   } else {
-    Serial.println("[Bind] ui_status_button_networksetup is NULL");
+    // Serial.println("[Bind] ui_status_button_networksetup is NULL");
   }
   if (ui_screen_status) {
     lv_obj_add_event_cb(ui_screen_status, ui_event_screen_status, LV_EVENT_ALL, NULL);
-    Serial.println("[Bind] ui_screen_status -> ui_event_screen_status");
+    // Serial.println("[Bind] ui_screen_status -> ui_event_screen_status");
   } else {
-    Serial.println("[Bind] ui_screen_status is NULL");
+    // Serial.println("[Bind] ui_screen_status is NULL");
   }
 
   // Fallback: wire direct handlers in case SQS handlers are missing/renamed
@@ -895,6 +964,9 @@ void setup() {
 void loop() {
 
   lv_timer_handler();
+#if IMU_DEBUG_OVERLAY
+  imu_debug_overlay_tick();
+#endif
   autoDim();
   wm.process();
   wifi_status();

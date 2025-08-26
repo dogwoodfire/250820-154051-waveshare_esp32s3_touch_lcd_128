@@ -4,6 +4,8 @@
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 
+uint8_t g_qmi_addr = 0x6B;  // default to the known IMU address
+
 //======================== RTC =================================
 #include <ESP32Time.h>  //user ESP32 Internal Realtime Clock
 ESP32Time rtc;          //offset GMT+7
@@ -232,18 +234,102 @@ static long print_timer = 0;
 static const int maxAngle = 350;
 bool mpu_install = false; // IMU present flag (QMI8658)
 #include <Wire.h>
+#define QMI8658_SLAVE_ADDR 0x6B
 #include <QMI8658.h>
 
+// ---- QMI8658 low-level diagnostics ----
+static bool i2c_read_u8(uint8_t addr, uint8_t reg, uint8_t &val) {
+  Wire.beginTransmission(addr);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0) return false; // repeated START
+  if (Wire.requestFrom((int)addr, 1) != 1) return false;
+  val = Wire.read();
+  return true;
+}
+
+static bool qmi_whoami(uint8_t addr, uint8_t &who) {
+  // Most QMI8658 variants expose WHO_AM_I at 0x00; if your fork differs, adjust here.
+  return i2c_read_u8(addr, 0x00, who);
+}
+
+static void i2c_scan();
+
+// Simple I2C scanner to help verify bus and addresses at runtime
+static void i2c_scan() {
+  byte count = 0;
+  Serial.println("[I2C] Scanning bus (0x01..0x7E)...");
+  for (byte addr = 1; addr < 127; addr++) {
+    Wire.beginTransmission(addr);
+    byte err = Wire.endTransmission();
+    if (err == 0) {
+      Serial.printf("[I2C] Found device at 0x%02X\n", addr);
+      count++;
+    } else if (err == 4) {
+      Serial.printf("[I2C] Unknown error at 0x%02X\n", addr);
+    }
+  }
+  if (count == 0) Serial.println("[I2C] No devices found");
+}
+
 void mpu_init(byte sda, byte scl) {
+  // Initialize I2C on provided pins and speed
   Wire.begin(sda, scl);
-  Wire.setClock(400000);
+  Wire.setClock(100000);
+  Wire.setTimeOut(50);  // avoid long blocks when the bus NACKs
   delay(50);
-  // Try a probe read; QMI8658_read_xyz fills accel (m/s^2 or mg) and gyro arrays
+
+  Serial.printf("[I2C] init on SDA=%d SCL=%d @100kHz\n", sda, scl);
+  
+  // Help diagnose wiring/pin mismatch by scanning the bus
+  i2c_scan();
+
+  // Verify the IMU really responds at 0x6B via WHO_AM_I
+  uint8_t who = 0xFF;
+  if (!qmi_whoami(0x6B, who)) {
+    Serial.println("❌ QMI8658 WHO_AM_I read failed at 0x6B");
+    mpu_install = false;
+    return;
+  }
+  Serial.printf("✅ QMI8658 WHO_AM_I@0x6B = 0x%02X\n", who);
+  // --- Initialize the vendor QMI8658 driver and enable accel+gyro ---
+  if (!QMI8658_init()) {
+    Serial.println("❌ QMI8658_init() failed");
+    mpu_install = false;
+    return;
+  }
+  QMI8658Config cfg;
+  cfg.inputSelection = 0; // default fusion input
+  cfg.accRange = QMI8658AccRange_2g;
+  cfg.accOdr   = QMI8658AccOdr_125Hz;
+  cfg.gyrRange = QMI8658GyrRange_512dps;
+  cfg.gyrOdr   = QMI8658GyrOdr_125Hz;
+  cfg.aeOdr    = QMI8658AeOdr_32Hz;
+  cfg.magOdr   = QMI8658MagOdr_125Hz;
+  cfg.magDev   = MagDev_AKM09918;
+  QMI8658_Config_apply(&cfg);
+  QMI8658_enableSensors(QMI8658_CONFIG_ACCGYR_ENABLE);
+  delay(10);
+  Serial.println("✅ QMI8658 vendor init + enable OK");
+  // Check for QMI8658 at typical addresses (0x6A or 0x6B)
+  bool seen = false;
+  for (uint8_t addr : { (uint8_t)0x6A, (uint8_t)0x6B }) {
+    Wire.beginTransmission(addr);
+    if (Wire.endTransmission() == 0) { seen = true; break; }
+  }
+
+  if (!seen) {
+    Serial.println("❌ QMI8658 not detected on 0x6A/0x6B (check SDA/SCL pins and power)");
+    mpu_install = false;
+    return;
+  }
+
+  // Try a probe read; QMI8658_read_xyz fills accel/gyro arrays
   float a[3] = {0}, g[3] = {0};
   QMI8658_read_xyz(a, g, nullptr);
-  // Heuristic: if all zeros, assume not present
+
+  // Heuristic: if all zeros, assume not present or not initialized by the vendor lib
   if (a[0] == 0.0f && a[1] == 0.0f && a[2] == 0.0f) {
-    Serial.println("❌ QMI8658 not detected");
+    Serial.println("❌ QMI8658 read returned zeros; driver likely not initialized or wrong address in library. WHO_AM_I succeeded, so bus is OK.");
     mpu_install = false;
   } else {
     Serial.println("✅ QMI8658 detected");
@@ -252,6 +338,9 @@ void mpu_init(byte sda, byte scl) {
 }
 
 int16_t mpu_read() {
+  if (!mpu_install) {
+    return 0; // skip I2C if sensor missing
+  }
   float a[3] = {0}, g[3] = {0};
   QMI8658_read_xyz(a, g, nullptr);
   // Use Y-axis acceleration; map roughly to lv_img_set_angle units (-360..3600 in 0.1 degree)

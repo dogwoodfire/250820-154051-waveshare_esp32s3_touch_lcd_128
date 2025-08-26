@@ -166,6 +166,17 @@ enum QMI8658Register
     QMI8658Register_I2CM_STATUS = 110
 };
 
+// --- Minimal direct-access helpers (implemented in accessory.cpp) ---
+#ifdef __cplusplus
+extern "C" {
+#endif
+// Minimal direct-access helpers (implemented in accessory.cpp)
+bool QMI8658_DirectEnable(uint8_t addr);
+bool QMI8658_DirectReadRaw(uint8_t addr, int16_t acc[3], int16_t gyr[3]);
+#ifdef __cplusplus
+}
+#endif
+
 enum QMI8658_Ois_Register
 {
     /*-----------------------------*/
