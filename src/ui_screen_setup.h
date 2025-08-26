@@ -19,6 +19,7 @@ extern lv_obj_t *ui_setup_tabview_setuptabs;
 extern lv_obj_t *ui_setup_tabpage_wifitab;
 extern lv_obj_t *ui_setup_label_info;
 extern lv_obj_t *ui_setup_image_image2;
+extern lv_obj_t *ui_setup_label_label4;
 extern lv_obj_t *ui_setup_tabpage_printertab;
 extern lv_obj_t *ui_setup_label_info2;
 extern lv_obj_t *ui_setup_image_image4;
@@ -26,6 +27,7 @@ extern void ui_event_setup_button_back_to_status( lv_event_t * e);
 extern lv_obj_t *ui_setup_button_back_to_status;
 extern lv_obj_t *ui_setup_label_label3;
 // CUSTOM VARIABLES
+extern lv_obj_t *uic_Screen_setup;
 extern lv_obj_t *uic_setup_Tabview_SetupTabs;
 extern lv_obj_t *uic_setup_Tabpage_WifiTab;
 extern lv_obj_t *uic_setup_Button_back_to_status;

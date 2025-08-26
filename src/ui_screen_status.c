@@ -78,7 +78,7 @@ lv_obj_set_height( ui_status_image_swing, LV_SIZE_CONTENT);   /// 1
 lv_obj_set_x( ui_status_image_swing, 0 );
 lv_obj_set_y( ui_status_image_swing, -8 );
 lv_obj_set_align( ui_status_image_swing, LV_ALIGN_CENTER );
-lv_obj_add_flag( ui_status_image_swing, LV_OBJ_FLAG_ADV_HITTEST );   /// Flags
+lv_obj_add_flag( ui_status_image_swing, LV_OBJ_FLAG_HIDDEN | LV_OBJ_FLAG_ADV_HITTEST );   /// Flags
 lv_obj_clear_flag( ui_status_image_swing, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 lv_img_set_pivot(ui_status_image_swing,64,0);
 lv_img_set_zoom(ui_status_image_swing,200);
@@ -176,7 +176,7 @@ lv_img_set_zoom(ui_status_image_printhead,180);
 ui_status_label_nozzletemp = lv_label_create(ui_status_panel_page1);
 lv_obj_set_width( ui_status_label_nozzletemp, LV_SIZE_CONTENT);  /// 1
 lv_obj_set_height( ui_status_label_nozzletemp, LV_SIZE_CONTENT);   /// 1
-lv_obj_set_x( ui_status_label_nozzletemp, 141 );
+lv_obj_set_x( ui_status_label_nozzletemp, 135 );
 lv_obj_set_y( ui_status_label_nozzletemp, -23 );
 lv_obj_set_align( ui_status_label_nozzletemp, LV_ALIGN_LEFT_MID );
 lv_label_set_text(ui_status_label_nozzletemp,"0/0");
@@ -200,8 +200,8 @@ lv_obj_set_style_text_align(ui_status_label_bedtemp, LV_TEXT_ALIGN_CENTER, LV_PA
 ui_status_label_chambertemp = lv_label_create(ui_status_panel_page1);
 lv_obj_set_width( ui_status_label_chambertemp, LV_SIZE_CONTENT);  /// 1
 lv_obj_set_height( ui_status_label_chambertemp, LV_SIZE_CONTENT);   /// 1
-lv_obj_set_x( ui_status_label_chambertemp, -56 );
-lv_obj_set_y( ui_status_label_chambertemp, 14 );
+lv_obj_set_x( ui_status_label_chambertemp, -55 );
+lv_obj_set_y( ui_status_label_chambertemp, 7 );
 lv_obj_set_align( ui_status_label_chambertemp, LV_ALIGN_TOP_RIGHT );
 lv_label_set_text(ui_status_label_chambertemp,"0");
 lv_obj_set_style_text_color(ui_status_label_chambertemp, lv_color_hex(0xFFFF00), LV_PART_MAIN | LV_STATE_DEFAULT );
@@ -388,6 +388,7 @@ lv_obj_set_height( ui_status_panel_page3, 240);
 lv_obj_set_x( ui_status_panel_page3, 0 );
 lv_obj_set_y( ui_status_panel_page3, -10 );
 lv_obj_set_align( ui_status_panel_page3, LV_ALIGN_CENTER );
+lv_obj_add_flag( ui_status_panel_page3, LV_OBJ_FLAG_HIDDEN );   /// Flags
 lv_obj_clear_flag( ui_status_panel_page3, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 lv_obj_set_style_radius(ui_status_panel_page3, 0, LV_PART_MAIN| LV_STATE_DEFAULT);
 lv_obj_set_style_bg_color(ui_status_panel_page3, lv_color_hex(0x000000), LV_PART_MAIN | LV_STATE_DEFAULT );
@@ -588,7 +589,7 @@ lv_obj_set_style_text_opa(ui_status_label_filament0, 255, LV_PART_MAIN| LV_STATE
 lv_obj_set_style_text_align(ui_status_label_filament0, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN| LV_STATE_DEFAULT);
 
 ui_status_label_printstage = lv_label_create(ui_screen_status);
-lv_obj_set_width( ui_status_label_printstage, 201);
+lv_obj_set_width( ui_status_label_printstage, 161);
 lv_obj_set_height( ui_status_label_printstage, 34);
 lv_obj_set_x( ui_status_label_printstage, 0 );
 lv_obj_set_y( ui_status_label_printstage, 100 );

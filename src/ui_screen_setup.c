@@ -8,7 +8,8 @@
 lv_obj_t *uic_setup_Button_back_to_status;
 lv_obj_t *uic_setup_Tabpage_WifiTab;
 lv_obj_t *uic_setup_Tabview_SetupTabs;
-lv_obj_t *ui_screen_setup = NULL;lv_obj_t *ui_setup_tabview_setuptabs = NULL;lv_obj_t *ui_setup_tabpage_wifitab = NULL;lv_obj_t *ui_setup_label_info = NULL;lv_obj_t *ui_setup_image_image2 = NULL;lv_obj_t *ui_setup_tabpage_printertab = NULL;lv_obj_t *ui_setup_label_info2 = NULL;lv_obj_t *ui_setup_image_image4 = NULL;lv_obj_t *ui_setup_button_back_to_status = NULL;lv_obj_t *ui_setup_label_label3 = NULL;
+lv_obj_t *uic_Screen_setup;
+lv_obj_t *ui_screen_setup = NULL;lv_obj_t *ui_setup_tabview_setuptabs = NULL;lv_obj_t *ui_setup_tabpage_wifitab = NULL;lv_obj_t *ui_setup_label_info = NULL;lv_obj_t *ui_setup_image_image2 = NULL;lv_obj_t *ui_setup_label_label4 = NULL;lv_obj_t *ui_setup_tabpage_printertab = NULL;lv_obj_t *ui_setup_label_info2 = NULL;lv_obj_t *ui_setup_image_image4 = NULL;lv_obj_t *ui_setup_button_back_to_status = NULL;lv_obj_t *ui_setup_label_label3 = NULL;
 // event funtions
 void ui_event_screen_setup( lv_event_t * e) {
     lv_event_code_t event_code = lv_event_get_code(e);
@@ -38,12 +39,16 @@ lv_obj_set_style_bg_opa(ui_screen_setup, 255, LV_PART_MAIN| LV_STATE_DEFAULT);
 lv_obj_set_style_text_color(ui_screen_setup, lv_color_hex(0x000000), LV_PART_MAIN | LV_STATE_DEFAULT );
 lv_obj_set_style_text_opa(ui_screen_setup, 255, LV_PART_MAIN| LV_STATE_DEFAULT);
 
-ui_setup_tabview_setuptabs = lv_tabview_create(ui_screen_setup, LV_DIR_TOP, 40);
+ui_setup_tabview_setuptabs = lv_tabview_create(ui_screen_setup, LV_DIR_TOP, 0);
 lv_obj_set_width( ui_setup_tabview_setuptabs, 240);
 lv_obj_set_height( ui_setup_tabview_setuptabs, 240);
 lv_obj_set_align( ui_setup_tabview_setuptabs, LV_ALIGN_CENTER );
 lv_obj_clear_flag( ui_setup_tabview_setuptabs, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 lv_obj_set_style_border_side(ui_setup_tabview_setuptabs, LV_BORDER_SIDE_TOP, LV_PART_MAIN| LV_STATE_DEFAULT);
+lv_obj_set_style_pad_left(ui_setup_tabview_setuptabs, 0, LV_PART_MAIN| LV_STATE_DEFAULT);
+lv_obj_set_style_pad_right(ui_setup_tabview_setuptabs, 0, LV_PART_MAIN| LV_STATE_DEFAULT);
+lv_obj_set_style_pad_top(ui_setup_tabview_setuptabs, 0, LV_PART_MAIN| LV_STATE_DEFAULT);
+lv_obj_set_style_pad_bottom(ui_setup_tabview_setuptabs, 0, LV_PART_MAIN| LV_STATE_DEFAULT);
 lv_obj_set_style_text_color(ui_setup_tabview_setuptabs, lv_color_hex(0x808080), LV_PART_MAIN | LV_STATE_DEFAULT );
 lv_obj_set_style_text_opa(ui_setup_tabview_setuptabs, 255, LV_PART_MAIN| LV_STATE_DEFAULT);
 
@@ -78,7 +83,7 @@ lv_obj_set_height( ui_setup_label_info, LV_SIZE_CONTENT);   /// 1
 lv_obj_set_x( ui_setup_label_info, -75 );
 lv_obj_set_y( ui_setup_label_info, 1 );
 lv_obj_set_align( ui_setup_label_info, LV_ALIGN_CENTER );
-lv_label_set_text(ui_setup_label_info,"STEP 1\nConnect WiFi to SSID \n\"PrintpooP_Setup\" or Scan QR Code");
+lv_label_set_text(ui_setup_label_info,"STEP 1\nConnect WiFi to SSID\n\"PrintpooP_Setup\"\nor Scan QR Code");
 lv_obj_clear_flag( ui_setup_label_info, LV_OBJ_FLAG_PRESS_LOCK | LV_OBJ_FLAG_CLICK_FOCUSABLE | LV_OBJ_FLAG_SNAPPABLE | LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM | LV_OBJ_FLAG_SCROLL_CHAIN );    /// Flags
 lv_obj_set_scrollbar_mode(ui_setup_label_info, LV_SCROLLBAR_MODE_OFF);
 lv_obj_set_style_text_align(ui_setup_label_info, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN| LV_STATE_DEFAULT);
@@ -98,6 +103,14 @@ lv_obj_set_align( ui_setup_image_image2, LV_ALIGN_CENTER );
 lv_obj_add_flag( ui_setup_image_image2, LV_OBJ_FLAG_ADV_HITTEST );   /// Flags
 lv_obj_clear_flag( ui_setup_image_image2, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 
+ui_setup_label_label4 = lv_label_create(ui_setup_tabpage_wifitab);
+lv_obj_set_width( ui_setup_label_label4, LV_SIZE_CONTENT);  /// 1
+lv_obj_set_height( ui_setup_label_label4, LV_SIZE_CONTENT);   /// 1
+lv_obj_set_x( ui_setup_label_label4, -86 );
+lv_obj_set_y( ui_setup_label_label4, 53 );
+lv_obj_set_align( ui_setup_label_label4, LV_ALIGN_CENTER );
+lv_label_set_text(ui_setup_label_label4,"Swipe left to continue");
+
 ui_setup_tabpage_printertab = lv_tabview_add_tab(ui_setup_tabview_setuptabs, "Printer             ");
 lv_obj_set_flex_flow(ui_setup_tabpage_printertab,LV_FLEX_FLOW_COLUMN_WRAP);
 lv_obj_set_flex_align(ui_setup_tabpage_printertab, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START);
@@ -116,7 +129,7 @@ lv_obj_set_height( ui_setup_label_info2, LV_SIZE_CONTENT);   /// 1
 lv_obj_set_x( ui_setup_label_info2, -75 );
 lv_obj_set_y( ui_setup_label_info2, 1 );
 lv_obj_set_align( ui_setup_label_info2, LV_ALIGN_CENTER );
-lv_label_set_text(ui_setup_label_info2,"STEP 2\nAfter connected navigate to \n192.168.4.1 or scan QR Code");
+lv_label_set_text(ui_setup_label_info2,"STEP 2\nAfter connected\nnavigate to \n192.168.4.1\n or scan QR Code");
 lv_obj_clear_flag( ui_setup_label_info2, LV_OBJ_FLAG_PRESS_LOCK | LV_OBJ_FLAG_CLICK_FOCUSABLE | LV_OBJ_FLAG_SNAPPABLE | LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_SCROLL_ELASTIC | LV_OBJ_FLAG_SCROLL_MOMENTUM | LV_OBJ_FLAG_SCROLL_CHAIN );    /// Flags
 lv_obj_set_scrollbar_mode(ui_setup_label_info2, LV_SCROLLBAR_MODE_OFF);
 lv_obj_set_style_text_align(ui_setup_label_info2, LV_TEXT_ALIGN_CENTER, LV_PART_MAIN| LV_STATE_DEFAULT);
@@ -153,6 +166,7 @@ lv_label_set_text(ui_setup_label_label3,"Save");
 
 lv_obj_add_event_cb(ui_setup_button_back_to_status, ui_event_setup_button_back_to_status, LV_EVENT_ALL, NULL);
 lv_obj_add_event_cb(ui_screen_setup, ui_event_screen_setup, LV_EVENT_ALL, NULL);
+uic_Screen_setup = ui_screen_setup;
 uic_setup_Tabview_SetupTabs = ui_setup_tabview_setuptabs;
 uic_setup_Tabpage_WifiTab = ui_setup_tabpage_wifitab;
 uic_setup_Button_back_to_status = ui_setup_button_back_to_status;
@@ -164,6 +178,7 @@ void ui_screen_setup_screen_destroy(void)
    if (ui_screen_setup) lv_obj_del(ui_screen_setup);
 
 // NULL screen variables
+uic_Screen_setup= NULL;
 ui_screen_setup= NULL;
 uic_setup_Tabview_SetupTabs= NULL;
 ui_setup_tabview_setuptabs= NULL;
@@ -171,6 +186,7 @@ uic_setup_Tabpage_WifiTab= NULL;
 ui_setup_tabpage_wifitab= NULL;
 ui_setup_label_info= NULL;
 ui_setup_image_image2= NULL;
+ui_setup_label_label4= NULL;
 ui_setup_tabpage_printertab= NULL;
 ui_setup_label_info2= NULL;
 ui_setup_image_image4= NULL;
